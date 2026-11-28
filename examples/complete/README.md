@@ -49,7 +49,7 @@ module "tags" {
 
 module "rg" {
   source  = "libre-devops/rg/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_groups = [{ name = local.rg_name, location = local.location, tags = module.tags.tags }]
 }
@@ -57,7 +57,7 @@ module "rg" {
 # Destination workspace.
 module "log_analytics" {
   source  = "libre-devops/log-analytics-workspace/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -81,6 +81,10 @@ resource "azurerm_key_vault" "this" {
   sku_name            = "standard"
   tags                = module.tags.tags
 
+  # Required since azurerm 5. Azure RBAC, as the Libre DevOps key-vault module defaults to; the
+  # diagnostic setting needs no data-plane access, so no role is assigned.
+  rbac_authorization_enabled = true
+
   # Deny by default (Azure services may bypass). Purge protection is intentionally left off so this
   # disposable example vault can be torn down (see the Trivy waiver for AZU-0016).
   network_acls {
@@ -91,7 +95,7 @@ resource "azurerm_key_vault" "this" {
 
 module "public_ip" {
   source  = "libre-devops/public-ip/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -102,7 +106,7 @@ module "public_ip" {
 
 # Complete call: the module-level workspace is the default destination, so most settings are one line.
 # It shows several targets at once, a metrics-only setting (logs disabled), and a second setting on the
-# same resource that ships only a specific log category.
+# same resource that ships only a specific log category, with its own timeouts.
 module "diagnostics" {
   source = "../../"
 
@@ -122,7 +126,8 @@ module "diagnostics" {
     }
 
     # A second setting on the Key Vault that ships only the audit log category to a DIFFERENT
-    # workspace (overriding the module-level default sink), with an explicit name.
+    # workspace (overriding the module-level default sink), with an explicit name. Timeouts left
+    # unset keep the provider's defaults.
     "kv-audit" = {
       target_resource_id         = azurerm_key_vault.this.id
       name                       = "diag-kv-audit"
@@ -130,6 +135,7 @@ module "diagnostics" {
       enable_all_logs            = false
       enable_all_metrics         = false
       enabled_logs               = [{ category = "AuditEvent" }]
+      timeouts                   = { create = "45m", delete = "45m" }
     }
   }
 }
@@ -138,37 +144,37 @@ module "diagnostics" {
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0, < 2.0.0 |
-| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 4.0.0, < 5.0.0 |
+| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 5.0.0, < 6.0.0 |
 
 ## Providers
 
 | Name | Version |
-|------|---------|
-| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 4.0.0, < 5.0.0 |
+| ---- | ------- |
+| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 5.0.0, < 6.0.0 |
 
 ## Modules
 
 | Name | Source | Version |
-|------|--------|---------|
+| ---- | ------ | ------- |
 | <a name="module_diagnostics"></a> [diagnostics](#module\_diagnostics) | ../../ | n/a |
-| <a name="module_log_analytics"></a> [log\_analytics](#module\_log\_analytics) | libre-devops/log-analytics-workspace/azurerm | ~> 4.0 |
-| <a name="module_public_ip"></a> [public\_ip](#module\_public\_ip) | libre-devops/public-ip/azurerm | ~> 4.0 |
-| <a name="module_rg"></a> [rg](#module\_rg) | libre-devops/rg/azurerm | ~> 4.0 |
+| <a name="module_log_analytics"></a> [log\_analytics](#module\_log\_analytics) | libre-devops/log-analytics-workspace/azurerm | ~> 5.0 |
+| <a name="module_public_ip"></a> [public\_ip](#module\_public\_ip) | libre-devops/public-ip/azurerm | ~> 5.0 |
+| <a name="module_rg"></a> [rg](#module\_rg) | libre-devops/rg/azurerm | ~> 5.0 |
 | <a name="module_tags"></a> [tags](#module\_tags) | libre-devops/tags/azurerm | ~> 4.0 |
 
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [azurerm_key_vault.this](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/key_vault) | resource |
 | [azurerm_client_config.current](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/client_config) | data source |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_deployed_branch"></a> [deployed\_branch](#input\_deployed\_branch) | Git branch the deployment came from. Auto-filled in CI from TF\_VAR\_deployed\_branch. | `string` | `""` | no |
 | <a name="input_deployed_repo"></a> [deployed\_repo](#input\_deployed\_repo) | Repository URL the deployment came from. Auto-filled in CI from TF\_VAR\_deployed\_repo. | `string` | `""` | no |
 | <a name="input_loc"></a> [loc](#input\_loc) | Outfix: short Azure region code used in resource names (for example uks). | `string` | `"uks"` | no |
@@ -178,7 +184,7 @@ module "diagnostics" {
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_diagnostic_setting_ids"></a> [diagnostic\_setting\_ids](#output\_diagnostic\_setting\_ids) | The diagnostic setting ids. |
 | <a name="output_diagnostic_setting_names"></a> [diagnostic\_setting\_names](#output\_diagnostic\_setting\_names) | The diagnostic setting names. |
 | <a name="output_tags"></a> [tags](#output\_tags) | The tags applied to the resources. |

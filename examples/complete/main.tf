@@ -23,7 +23,7 @@ module "tags" {
 
 module "rg" {
   source  = "libre-devops/rg/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_groups = [{ name = local.rg_name, location = local.location, tags = module.tags.tags }]
 }
@@ -31,7 +31,7 @@ module "rg" {
 # Destination workspace.
 module "log_analytics" {
   source  = "libre-devops/log-analytics-workspace/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -55,6 +55,10 @@ resource "azurerm_key_vault" "this" {
   sku_name            = "standard"
   tags                = module.tags.tags
 
+  # Required since azurerm 5. Azure RBAC, as the Libre DevOps key-vault module defaults to; the
+  # diagnostic setting needs no data-plane access, so no role is assigned.
+  rbac_authorization_enabled = true
+
   # Deny by default (Azure services may bypass). Purge protection is intentionally left off so this
   # disposable example vault can be torn down (see the Trivy waiver for AZU-0016).
   network_acls {
@@ -65,7 +69,7 @@ resource "azurerm_key_vault" "this" {
 
 module "public_ip" {
   source  = "libre-devops/public-ip/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -76,7 +80,7 @@ module "public_ip" {
 
 # Complete call: the module-level workspace is the default destination, so most settings are one line.
 # It shows several targets at once, a metrics-only setting (logs disabled), and a second setting on the
-# same resource that ships only a specific log category.
+# same resource that ships only a specific log category, with its own timeouts.
 module "diagnostics" {
   source = "../../"
 
@@ -96,7 +100,8 @@ module "diagnostics" {
     }
 
     # A second setting on the Key Vault that ships only the audit log category to a DIFFERENT
-    # workspace (overriding the module-level default sink), with an explicit name.
+    # workspace (overriding the module-level default sink), with an explicit name. Timeouts left
+    # unset keep the provider's defaults.
     "kv-audit" = {
       target_resource_id         = azurerm_key_vault.this.id
       name                       = "diag-kv-audit"
@@ -104,6 +109,7 @@ module "diagnostics" {
       enable_all_logs            = false
       enable_all_metrics         = false
       enabled_logs               = [{ category = "AuditEvent" }]
+      timeouts                   = { create = "45m", delete = "45m" }
     }
   }
 }

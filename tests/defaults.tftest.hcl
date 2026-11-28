@@ -88,3 +88,82 @@ run "rejects_invalid_destination_type" {
 
   expect_failures = [var.log_analytics_destination_type]
 }
+
+# azurerm 5 removed the deprecated metric block (and the retention_policy blocks) in favour of
+# enabled_metric, so explicit metric categories must reach the resource as enabled_metric blocks.
+run "explicit_metrics_reach_enabled_metric" {
+  command = plan
+
+  variables {
+    diagnostic_settings = {
+      "kv" = {
+        target_resource_id = "/subscriptions/0000/resourceGroups/rg/providers/Microsoft.KeyVault/vaults/kv-ldo-uks-tst-001"
+        enable_all_logs    = false
+        enabled_logs       = [{ category_group = "audit" }]
+        enable_all_metrics = false
+        enabled_metrics    = [{ category = "AllMetrics" }]
+      }
+    }
+  }
+
+  assert {
+    condition     = length(azurerm_monitor_diagnostic_setting.this["kv"].enabled_metric) == 1 && one(azurerm_monitor_diagnostic_setting.this["kv"].enabled_metric).category == "AllMetrics"
+    error_message = "Each enabled_metrics entry should become an enabled_metric block, the only metric block in azurerm 5."
+  }
+
+  assert {
+    condition     = one(azurerm_monitor_diagnostic_setting.this["kv"].enabled_log).category_group == "audit" && one(azurerm_monitor_diagnostic_setting.this["kv"].enabled_log).category == null
+    error_message = "An enabled_logs entry with only category_group should reach enabled_log with category unset."
+  }
+}
+
+run "timeouts_reach_the_setting" {
+  command = plan
+
+  variables {
+    diagnostic_settings = {
+      "vnet" = {
+        target_resource_id = "/subscriptions/0000/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet-ldo-uks-tst-001"
+        timeouts           = { create = "45m", delete = "40m" }
+      }
+      "kv" = {
+        target_resource_id = "/subscriptions/0000/resourceGroups/rg/providers/Microsoft.KeyVault/vaults/kv-ldo-uks-tst-001"
+        timeouts           = { read = "10m", update = "20m" }
+      }
+    }
+  }
+
+  assert {
+    condition     = azurerm_monitor_diagnostic_setting.this["vnet"].timeouts.create == "45m" && azurerm_monitor_diagnostic_setting.this["vnet"].timeouts.delete == "40m"
+    error_message = "A setting's create and delete timeouts should reach the resource."
+  }
+
+  assert {
+    condition     = azurerm_monitor_diagnostic_setting.this["vnet"].timeouts.read == null && azurerm_monitor_diagnostic_setting.this["vnet"].timeouts.update == null
+    error_message = "Timeouts the caller leaves out should stay unset, so the provider's defaults apply."
+  }
+
+  assert {
+    condition     = azurerm_monitor_diagnostic_setting.this["kv"].timeouts.read == "10m" && azurerm_monitor_diagnostic_setting.this["kv"].timeouts.update == "20m"
+    error_message = "A setting's read and update timeouts should reach the resource."
+  }
+
+  assert {
+    condition     = azurerm_monitor_diagnostic_setting.this["kv"].timeouts.create == null
+    error_message = "One setting's timeouts should not leak into another's."
+  }
+}
+
+run "timeouts_unset_by_default" {
+  command = plan
+
+  assert {
+    condition = (
+      azurerm_monitor_diagnostic_setting.this["vnet"].timeouts.create == null &&
+      azurerm_monitor_diagnostic_setting.this["vnet"].timeouts.read == null &&
+      azurerm_monitor_diagnostic_setting.this["vnet"].timeouts.update == null &&
+      azurerm_monitor_diagnostic_setting.this["vnet"].timeouts.delete == null
+    )
+    error_message = "No timeout should be set unless the caller sets one."
+  }
+}

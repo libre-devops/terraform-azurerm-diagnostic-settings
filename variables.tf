@@ -8,6 +8,9 @@ variable "diagnostic_settings" {
     name defaults to diag-<target resource name>. To select specific categories, set enable_all_logs =
     false and list enabled_logs (each with category OR category_group), and/or enable_all_metrics =
     false with enabled_metrics.
+
+    timeouts sets the setting's create, read, update and delete timeouts (for example "45m"). Each
+    key left unset uses the provider's default.
   EOT
   type = map(object({
     target_resource_id = string
@@ -29,6 +32,12 @@ variable "diagnostic_settings" {
     enabled_metrics = optional(list(object({
       category = string
     })), [])
+    timeouts = optional(object({
+      create = optional(string)
+      read   = optional(string)
+      update = optional(string)
+      delete = optional(string)
+    }), {})
   }))
   default = {}
 

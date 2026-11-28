@@ -19,7 +19,7 @@ module "tags" {
 
 module "rg" {
   source  = "libre-devops/rg/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_groups = [{ name = local.rg_name, location = local.location, tags = module.tags.tags }]
 }
@@ -27,7 +27,7 @@ module "rg" {
 # The destination workspace, built by the Libre DevOps log-analytics-workspace module.
 module "log_analytics" {
   source  = "libre-devops/log-analytics-workspace/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids[local.rg_name]
   location          = local.location
@@ -44,6 +44,10 @@ resource "azurerm_key_vault" "this" {
   tenant_id           = data.azurerm_client_config.current.tenant_id
   sku_name            = "standard"
   tags                = module.tags.tags
+
+  # Required since azurerm 5. Azure RBAC, as the Libre DevOps key-vault module defaults to; the
+  # diagnostic setting needs no data-plane access, so no role is assigned.
+  rbac_authorization_enabled = true
 
   # Deny by default (Azure services may bypass). Purge protection is intentionally left off so this
   # disposable example vault can be torn down (see the Trivy waiver for AZU-0016).

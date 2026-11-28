@@ -20,6 +20,8 @@ locals {
         for l in ds.enabled_logs : { category = l.category, category_group = l.category_group }
       ]
       metrics = ds.enable_all_metrics ? ["AllMetrics"] : [for m in ds.enabled_metrics : m.category]
+
+      timeouts = ds.timeouts
     }
   }
 }

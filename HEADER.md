@@ -33,12 +33,19 @@ ships **all** logs and **all** metrics. So pointing a dozen resources at a works
 one-liners. Names default to `diag-<target resource>`; set specific `enabled_logs` /`enabled_metrics`
 when you need finer control. Diagnostic settings have no resource group, location, or tags.
 
+Every argument and block of `azurerm_monitor_diagnostic_setting` in azurerm 5 can be set through an
+input; none is left out.
+
+**Timeouts:** each `diagnostic_settings` entry takes an optional `timeouts` object (`create`, `read`,
+`update`, `delete`, for example `"45m"`). Every key is optional with no default, so the provider's
+own default applies unless you set one.
+
 ## Usage
 
 ```hcl
 module "diagnostics" {
   source  = "libre-devops/diagnostic-settings/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   # Set the destination once; every setting below ships here.
   log_analytics_workspace_id = module.log_analytics.workspace_ids["log-ldo-uks-prd-001"]
@@ -51,13 +58,37 @@ module "diagnostics" {
 }
 ```
 
+## Upgrading from 4.x
+
+5.x requires azurerm `>= 5.0.0, < 6.0.0`. No input is renamed or removed, so a 4.x call works
+unchanged: there is nothing a caller must change. azurerm 5 removed the deprecated `metric` block and
+the `retention_policy` blocks of `azurerm_monitor_diagnostic_setting`, but this module already used
+`enabled_log` and `enabled_metric` and never set a retention policy. The one new input is optional:
+`diagnostic_settings[*].timeouts`.
+
+azurerm 5 registers no resource providers by default, so the calling stack's provider block must
+register `Microsoft.Insights` (diagnostic settings), plus the namespaces of its targets and
+destinations (or the subscription must already have them registered), as the examples do:
+
+```hcl
+provider "azurerm" {
+  features {}
+
+  resource_providers_to_register = [
+    "Microsoft.Insights",
+    "Microsoft.KeyVault",
+    "Microsoft.OperationalInsights",
+  ]
+}
+```
+
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - one target (a Key Vault) shipping all logs and metrics to
   a workspace via the module-level default.
 - [`examples/complete`](./examples/complete) - several targets at once (Key Vault and a public IP) with
   a shared default workspace, a metrics-only setting, and a second setting shipping a single log
-  category.
+  category, with timeouts.
 
 ## Developing
 
@@ -68,7 +99,8 @@ just with `brew install just`, or `uv tool add rust-just` then `uv run just <rec
 
 Run `just` to list recipes: `just update-ldo-pwsh` (install or force-update LibreDevOpsHelpers from
 PSGallery), `just validate`, `just scan` (Trivy only), `just pwsh-analyze` (PSScriptAnalyzer only),
-`just plan`, `just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
+`just schema-coverage` (every provider argument and block exposed; needs uv), `just plan`,
+`just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
 plan/apply/destroy recipes mirror the action, including the storage firewall dance; `just e2e`
 applies an example then always destroys it, defaulting to `minimal`, so nothing is left running).
 Releasing is also `just`:
